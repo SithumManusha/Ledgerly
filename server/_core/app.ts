@@ -10,6 +10,13 @@ import { handleSSESubscription } from "../realtimeEvents";
  * SSE and tRPC). Shared by the long-running Node server (server/_core/index.ts)
  * and the Vercel serverless function (api/index.ts).
  */
+const AUTH_LIMITED_PROCEDURES = new Set([
+  "auth.login",
+  "auth.register",
+  "auth.forgotPassword",
+  "auth.resetPassword",
+]);
+
 export function createApp(): Express {
   const app = express();
 
@@ -33,12 +40,23 @@ export function createApp(): Express {
 
   const authAttempts = new Map<string, { count: number; resetAt: number }>();
   app.use("/api/trpc", (req, res, next) => {
-    if (!/^\/auth\.(login|register|resetPassword)$/.test(req.path)) {
+    // tRPC batches calls as "/a,b,c", so check every procedure in the path;
+    // otherwise "/auth.me,auth.login" would skip the limit.
+    const limited = req.path
+      .replace(/^\//, "")
+      .split(",")
+      .find(proc => AUTH_LIMITED_PROCEDURES.has(proc));
+    if (!limited) {
       next();
       return;
     }
     const now = Date.now();
-    const key = `${req.ip}:${req.path}`;
+    if (authAttempts.size > 10_000) {
+      authAttempts.forEach((v, k) => {
+        if (v.resetAt <= now) authAttempts.delete(k);
+      });
+    }
+    const key = `${req.ip}:${limited}`;
     const current = authAttempts.get(key);
     if (!current || current.resetAt <= now) {
       authAttempts.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
