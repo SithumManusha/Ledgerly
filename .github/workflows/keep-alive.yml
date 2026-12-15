@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   keep-alive:
-    name: Ping Supabase & Render
+    name: Ping Supabase & Vercel API
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -34,7 +34,7 @@ jobs:
         id: ping
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.database_url || '' }}
-          APP_URL: "https://ledgerly-mbcd.onrender.com"
+          APP_URL: "https://ledgerly-nine-rust.vercel.app/api/trpc/system.health?input=%7B%22json%22%3A%7B%22timestamp%22%3A1%7D%7D"
         run: node scripts/ping.mjs
 
       - name: Auto-Close Previous Incident Issues on Success

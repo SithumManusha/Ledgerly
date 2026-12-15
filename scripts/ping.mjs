@@ -29,7 +29,7 @@ if (!connectionString || connectionString.includes("db.nlcbqueuubymrlsqmeoc.supa
   connectionString = defaultPoolerUrl;
 }
 
-const RENDER_APP_URL = process.env.APP_URL || "https://ledgerly-mbcd.onrender.com";
+const RENDER_APP_URL = process.env.APP_URL || "https://ledgerly-nine-rust.vercel.app";
 
 async function ping() {
   console.log("=========================================");
