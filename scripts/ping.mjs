@@ -2,31 +2,14 @@ import { Client } from "pg";
 import dotenv from "dotenv";
 dotenv.config();
 
-// Supabase IPv4 Pooler Configuration (Required because GitHub Actions runners are IPv4-only)
-const POOLER_HOST = "aws-0-ap-northeast-1.pooler.supabase.com";
-const POOLER_USER = "postgres.nlcbqueuubymrlsqmeoc";
-const POOLER_PASS = "ledgerly%40570s";
-const POOLER_PORT = 6543;
-const POOLER_DB = "postgres";
+// The connection string comes only from the environment (GitHub secret
+// DATABASE_URL). GitHub Actions runners are IPv4-only, so use the Supabase
+// pooler URL (…pooler.supabase.com), not the direct db.<ref>.supabase.co host.
+const connectionString = (process.env.DATABASE_URL || process.env.database_url || "").trim();
 
-const defaultPoolerUrl =
-  "postgresql://" +
-  POOLER_USER +
-  ":" +
-  POOLER_PASS +
-  "@" +
-  POOLER_HOST +
-  ":" +
-  POOLER_PORT +
-  "/" +
-  POOLER_DB;
-
-let connectionString = (process.env.DATABASE_URL || process.env.database_url || "").trim();
-
-// Automatically adapt IPv6 direct host to IPv4 Pooler host for cloud CI runners
-if (!connectionString || connectionString.includes("db.nlcbqueuubymrlsqmeoc.supabase.co")) {
-  console.log("  [IPv4 Bridge] Using Supabase IPv4 Pooler (ap-northeast-1) for GitHub Actions compatibility.");
-  connectionString = defaultPoolerUrl;
+if (!connectionString) {
+  console.error("DATABASE_URL is not set. Add the Supabase pooler URL as the DATABASE_URL repository secret.");
+  process.exit(1);
 }
 
 const RENDER_APP_URL = process.env.APP_URL || "https://ledgerly-nine-rust.vercel.app";
