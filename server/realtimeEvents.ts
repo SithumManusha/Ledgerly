@@ -13,6 +13,14 @@ const clients: Map<string, SSEClient> = new Map();
  * Handles incoming SSE subscriptions at /api/events
  */
 export function handleSSESubscription(req: Request, res: Response) {
+  // Serverless functions (Vercel) cannot hold a long-lived stream and keep no
+  // shared in-memory client list, so tell the browser not to reconnect (204
+  // ends EventSource retries). The UI already polls every 12s as a fallback.
+  if (process.env.VERCEL) {
+    res.status(204).end();
+    return;
+  }
+
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");

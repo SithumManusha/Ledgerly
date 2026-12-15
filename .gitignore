@@ -137,3 +137,4 @@ scripts/debug_*.mjs
 scripts/record_*.mjs
 scripts/test_*.mjs
 scripts/verify_*.mjs
+api/_lib/

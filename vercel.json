@@ -1,12 +1,17 @@
 {
   "version": 2,
   "framework": "vite",
-  "buildCommand": "pnpm vite build",
+  "buildCommand": "pnpm build:vercel",
   "outputDirectory": "dist/public",
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     {
       "source": "/api/(.*)",
-      "destination": "https://ledgerly-mbcd.onrender.com/api/$1"
+      "destination": "/api/index"
     },
     {
       "source": "/(.*)",

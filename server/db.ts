@@ -61,6 +61,9 @@ export async function getDb() {
         connectionString: connUrl,
         ssl: isLocal ? false : { rejectUnauthorized: false },
         options: "-c search_path=public",
+        // Serverless (Vercel) runs many short-lived instances; keep each one's
+        // share of the Supabase pooler small.
+        max: process.env.VERCEL ? 3 : 10,
       });
       _pool.on("connect", (client) => {
         client.query("SET search_path TO public;").catch(() => {});
