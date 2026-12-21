@@ -2,8 +2,9 @@ name: Cloud Keep-Alive & Health Check
 
 on:
   schedule:
-    # Runs every 3 days at 06:00 UTC (prevents Supabase 7-day auto-pause)
-    - cron: '0 6 */3 * *'
+    # Daily at 06:00 UTC (Supabase free plan pauses after 7 days idle).
+    # Daily gives slack for GitHub's delayed/skipped scheduled runs.
+    - cron: '0 6 * * *'
   workflow_dispatch: # Allows manual trigger anytime from GitHub Actions tab
 
 permissions:
@@ -34,7 +35,7 @@ jobs:
         id: ping
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL || secrets.database_url || '' }}
-          APP_URL: "https://ledgerly-nine-rust.vercel.app/api/trpc/system.health?input=%7B%22json%22%3A%7B%22timestamp%22%3A1%7D%7D"
+          APP_URL: "https://ledgerly-nine-rust.vercel.app"
         run: node scripts/ping.mjs
 
       - name: Auto-Close Previous Incident Issues on Success
@@ -56,10 +57,10 @@ jobs:
         run: |
           gh issue create \
             --title "🚨 [CRITICAL] Supabase Keep-Alive Health Check Failed" \
-            --body "The automated keep-alive job failed to connect to Supabase or Render.
+            --body "The automated keep-alive job could not reach Supabase through the API or the direct connection.
             
             **Action Required:**
             - Check Supabase Dashboard immediately: https://supabase.com/dashboard/project/nlcbqueuubymrlsqmeoc
             - Verify if project was paused or if credentials changed.
-            - Check Render deployment: https://dashboard.render.com" \
+            - Check the Vercel deployment and its DATABASE_URL env var." \
             --label "bug"

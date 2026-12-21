@@ -59,6 +59,7 @@ import {
   invalidatePasswordResetTokens,
   updateUserPassword,
   upsertUser,
+  pingDatabase,
 } from "./db";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
@@ -341,6 +342,10 @@ function calculateSharedShares(input: {
 export const appRouter = router({
   system: router({
     health: publicProcedure.query(() => ({ ok: true, service: "ledgerly" as const })),
+    dbPing: publicProcedure.query(async () => {
+      const db = await pingDatabase();
+      return { ok: db === "up", db };
+    }),
   }),
   auth: router({
     me: publicProcedure.query(opts => opts.ctx.user),

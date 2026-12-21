@@ -35,6 +35,11 @@ describe("Ledgerly protected procedures", () => {
     await expect(caller.system.health()).resolves.toEqual({ ok: true, service: "ledgerly" });
   });
 
+  it("reports the keep-alive database ping without a live database", async () => {
+    const caller = appRouter.createCaller(createContext());
+    await expect(caller.system.dbPing()).resolves.toEqual({ ok: false, db: "memory" });
+  });
+
   it("returns a user-scoped empty dashboard without leaking another account's data", async () => {
     const caller = appRouter.createCaller(createContext(9001));
     const result = await caller.analytics.dashboard({ monthKey: "2026-08" });

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
 const { Pool } = pg;
@@ -78,6 +78,31 @@ export async function getDb() {
     }
   }
   return _db;
+}
+
+// Keep-alive check used by the scheduled GitHub Action. Runs a real (tiny)
+// query so Supabase counts the project as active and doesn't auto-pause it.
+// Results are cached for 60s per instance so the public route can't be used
+// to hammer the database.
+let _lastDbPing: { at: number; result: "up" | "down" | "memory" } | null = null;
+
+export async function pingDatabase(): Promise<"up" | "down" | "memory"> {
+  if (_lastDbPing && Date.now() - _lastDbPing.at < 60_000) return _lastDbPing.result;
+  let result: "up" | "down" | "memory";
+  const db = await getDb();
+  if (!db) {
+    result = "memory";
+  } else {
+    try {
+      await db.execute(sql`SELECT 1`);
+      result = "up";
+    } catch (error) {
+      console.warn("[Database] Keep-alive ping failed:", (error as Error).message);
+      result = "down";
+    }
+  }
+  _lastDbPing = { at: Date.now(), result };
+  return result;
 }
 
 // In-Memory Test/Fallback Storage when Live PostgreSQL is unavailable
