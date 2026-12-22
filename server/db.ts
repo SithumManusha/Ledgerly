@@ -94,7 +94,10 @@ export async function pingDatabase(): Promise<"up" | "down" | "memory"> {
     result = "memory";
   } else {
     try {
+      // A few small reads on real tables, so it looks like normal app use.
       await db.execute(sql`SELECT 1`);
+      await db.execute(sql`SELECT COUNT(*) FROM users`);
+      await db.execute(sql`SELECT COUNT(*) FROM expenses`);
       result = "up";
     } catch (error) {
       console.warn("[Database] Keep-alive ping failed:", (error as Error).message);

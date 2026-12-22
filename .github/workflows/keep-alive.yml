@@ -2,9 +2,9 @@ name: Cloud Keep-Alive & Health Check
 
 on:
   schedule:
-    # Daily at 06:00 UTC (Supabase free plan pauses after 7 days idle).
-    # Daily gives slack for GitHub's delayed/skipped scheduled runs.
-    - cron: '0 6 * * *'
+    # Every 6 hours at :17 (Supabase free plan wants a few database requests
+    # each day; off-the-hour times are less likely to be delayed or dropped).
+    - cron: '17 */6 * * *'
   workflow_dispatch: # Allows manual trigger anytime from GitHub Actions tab
 
 permissions:
