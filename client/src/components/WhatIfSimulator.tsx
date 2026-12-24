@@ -221,7 +221,7 @@ export function WhatIfSimulator() {
               <div className="p-4 rounded-xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/50 text-xs text-slate-700 dark:text-slate-300 leading-relaxed flex items-start gap-2.5">
                 <Sparkles className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                 <div>
-                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">Autonomous Copilot Verdict: </span>
+                  <span className="font-semibold text-emerald-900 dark:text-emerald-200">Result: </span>
                   {result.executiveSummary}
                 </div>
               </div>

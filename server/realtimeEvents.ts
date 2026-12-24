@@ -56,20 +56,3 @@ export function broadcastGroupEvent(groupId: number, eventType: string, payload:
     }
   }
 }
-
-/**
- * Broadcasts an alert or update to a specific user
- */
-export function broadcastUserEvent(userId: number, eventType: string, payload: unknown) {
-  const message = `data: ${JSON.stringify({ type: eventType, userId, payload, timestamp: new Date().toISOString() })}\n\n`;
-
-  for (const client of Array.from(clients.values())) {
-    if (client.userId === userId) {
-      try {
-        client.res.write(message);
-      } catch {
-        clients.delete(client.id);
-      }
-    }
-  }
-}

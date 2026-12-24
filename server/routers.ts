@@ -10,6 +10,7 @@ import {
   isValidAmountCents,
   isValidDateString,
   isValidMonthKey,
+  monthKeyFromDate,
   normalizeCategory,
   sanitizeDescription,
 } from "../drizzle/schema";
@@ -42,6 +43,7 @@ import {
   deleteSharedMember,
   createSharedBill,
   listSharedBills,
+  listRecentGroupBills,
   deleteSharedBill,
   listSharedSettlements,
   upsertSharedSettlement,
@@ -72,13 +74,13 @@ import {
 } from "../shared/password";
 import { fetchLiveExchangeRates, convertCurrency } from "./currencyService";
 import { parseBankStatementText } from "./bankStatementParser";
-import { broadcastGroupEvent, broadcastUserEvent } from "./realtimeEvents";
+import { broadcastGroupEvent } from "./realtimeEvents";
 import { sendEmail, buildBudgetAlertEmail, buildGroupBillAddedEmail, buildPasswordResetEmail } from "./emailService";
 import { ENV } from "./_core/env";
 import { SupportedCurrency, SUPPORTED_CURRENCIES } from "../drizzle/schema";
 import { analyzeFinancialHealth, runWhatIfSimulation, queryFinancialCopilot } from "./aiFinancialIntelligence";
-import { getUserNotifications, getUnreadNotificationCount, markNotificationAsRead, markAllNotificationsAsRead, createNotification } from "./notificationService";
-import { getGroupActivities, logGroupActivity } from "./auditService";
+import { buildNotifications } from "./notificationService";
+import { buildGroupActivities } from "./groupActivityService";
 
 const categoryEnum = z.enum(EXPENSE_CATEGORIES);
 const descriptionSchema = z.string().trim().min(2).max(240);
@@ -104,6 +106,16 @@ function parseTransactionDate(value: string) {
   const date = new Date(`${value}T12:00:00.000Z`);
   if (Number.isNaN(date.getTime())) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid transaction date." });
   return date;
+}
+
+/** Days in the month, and how many of them have passed (all of them for any other month). */
+function monthProgress(monthKey: string) {
+  const now = new Date();
+  const year = Number(monthKey.slice(0, 4));
+  const monthIndex = Number(monthKey.slice(5, 7)) - 1;
+  const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+  const isCurrentMonth = now.getFullYear() === year && now.getMonth() === monthIndex;
+  return { daysInMonth, currentDay: isCurrentMonth ? now.getDate() : daysInMonth };
 }
 
 function mapExpense(row: Awaited<ReturnType<typeof getExpenseById>>) {
@@ -1278,8 +1290,19 @@ Return strict JSON matching the schema.`,
     getActivityStream: protectedProcedure
       .input(z.object({ groupId: z.number().int().positive() }))
       .query(async ({ ctx, input }) => {
-        await requireSharedGroup(ctx.user.id, input.groupId);
-        return getGroupActivities(input.groupId);
+        const group = await requireSharedGroup(ctx.user.id, input.groupId);
+        const [members, bills, settlements] = await Promise.all([
+          listSharedMembers(ctx.user.id, input.groupId),
+          listRecentGroupBills(input.groupId),
+          listSharedSettlements(input.groupId),
+        ]);
+        const userNames = new Map([[ctx.user.id, ctx.user.name || "You"]]);
+        const otherUserIds = new Set([...bills.map(bill => bill.createdByUserId), ...settlements.map(item => item.updatedByUserId)]);
+        otherUserIds.delete(ctx.user.id);
+        for (const user of await Promise.all(Array.from(otherUserIds, id => getUserById(id)))) {
+          if (user?.name) userNames.set(user.id, user.name);
+        }
+        return buildGroupActivities({ group, members: members ?? [], bills, settlements, userNames });
       }),
   }),
   analytics: router({
@@ -1376,19 +1399,12 @@ Return strict JSON matching the schema.`,
         const budgetsMapped = userBudgets.map(b => ({ category: b.category, amountCents: b.limitCents }));
         const recurringMapped = userRecurring.map(r => ({ amountCents: r.amountCents }));
 
-        const now = new Date();
-        const currentYear = Number(monthKey.slice(0, 4));
-        const currentMonthIndex = Number(monthKey.slice(5, 7)) - 1;
-        const daysInMonth = new Date(currentYear, currentMonthIndex + 1, 0).getDate();
-        const currentDay = now.getFullYear() === currentYear && now.getMonth() === currentMonthIndex ? Math.max(1, now.getDate()) : daysInMonth;
-
         const health = analyzeFinancialHealth({
           expenses: monthRows,
           budgets: budgetsMapped,
           recurringExpenses: recurringMapped,
-          savingsBalanceCents: savingsGoal?.targetCents ?? 0,
-          daysInMonth,
-          currentDay,
+          savingsBalanceCents: savingsGoal?.currentCents ?? 0,
+          ...monthProgress(monthKey),
         });
 
         return health;
@@ -1412,8 +1428,10 @@ Return strict JSON matching the schema.`,
         const totalSpendCents = monthRows.reduce((sum, e) => sum + e.amountCents, 0);
         const allSpendCents = userExpenses.reduce((sum, e) => sum + e.amountCents, 0);
         const hasData = totalSpendCents > 0 || allSpendCents > 0;
-        const baselineMonthlyBurnCents = totalSpendCents > 0 ? totalSpendCents : (allSpendCents > 0 ? allSpendCents : 22750000);
-        const savingsBalanceCents = savingsGoal?.targetCents ?? 52000000;
+        // With nothing logged this month yet, fall back to the average of the months that have expenses.
+        const monthsWithExpenses = new Set(userExpenses.map(e => e.transactionDate.toISOString().slice(0, 7))).size;
+        const baselineMonthlyBurnCents = totalSpendCents > 0 ? totalSpendCents : Math.round(allSpendCents / Math.max(monthsWithExpenses, 1));
+        const savingsBalanceCents = savingsGoal?.currentCents ?? 0;
 
         return runWhatIfSimulation({
           input: {
@@ -1430,23 +1448,25 @@ Return strict JSON matching the schema.`,
     askCopilot: protectedProcedure
       .input(z.object({ prompt: z.string().trim().min(1).max(500) }))
       .mutation(async ({ ctx, input }) => {
+        const monthKey = monthKeyFromDate(new Date());
         const [userExpenses, userBudgets, savingsGoal] = await Promise.all([
           listExpenses(ctx.user.id),
-          listBudgets(ctx.user.id, DEFAULT_MONTH_KEY),
+          listBudgets(ctx.user.id, monthKey),
           getSavingsGoal(ctx.user.id),
         ]);
 
-        const totalSpendCents = userExpenses.reduce((sum, e) => sum + e.amountCents, 0);
+        const monthRows = userExpenses.filter(e => e.transactionDate.toISOString().slice(0, 7) === monthKey);
+        const totalSpendCents = monthRows.reduce((sum, e) => sum + e.amountCents, 0);
         const totalBudgetCents = userBudgets.reduce((sum, b) => sum + b.limitCents, 0);
-        const savingsCents = savingsGoal?.targetCents ?? 0;
+        const savingsCents = savingsGoal?.currentCents ?? 0;
 
-        const contextSummary = `User Total Recorded Expenses: LKR ${(totalSpendCents / 100).toLocaleString()}; Monthly Budget: LKR ${(totalBudgetCents / 100).toLocaleString()}; Savings Reserves: ${savingsGoal?.targetCents ? `LKR ${(savingsGoal.targetCents / 100).toLocaleString()}` : "None set"}; Active categories: ${userBudgets.map(b => b.category).join(", ") || "None yet"}.`;
+        const contextSummary = `Spent This Month: LKR ${(totalSpendCents / 100).toLocaleString()}; Monthly Budget: LKR ${(totalBudgetCents / 100).toLocaleString()}; Current Savings: LKR ${(savingsCents / 100).toLocaleString()}${savingsGoal ? ` (goal: LKR ${(savingsGoal.targetCents / 100).toLocaleString()})` : ""}; Active categories: ${userBudgets.map(b => b.category).join(", ") || "None yet"}.`;
 
         const answer = await queryFinancialCopilot(input.prompt, contextSummary, {
           totalSpendCents,
           totalBudgetCents,
           savingsCents,
-          expenses: userExpenses,
+          expenses: monthRows,
           budgets: userBudgets,
         });
         return { answer };
@@ -1454,21 +1474,35 @@ Return strict JSON matching the schema.`,
   }),
   notifications: router({
     list: protectedProcedure.query(async ({ ctx }) => {
-      const notifications = getUserNotifications(ctx.user.id);
-      const unreadCount = getUnreadNotificationCount(ctx.user.id);
-      return { notifications, unreadCount };
-    }),
-
-    markAsRead: protectedProcedure
-      .input(z.object({ id: z.string() }))
-      .mutation(async ({ ctx, input }) => {
-        const success = markNotificationAsRead(ctx.user.id, input.id);
-        return { success };
-      }),
-
-    markAllAsRead: protectedProcedure.mutation(async ({ ctx }) => {
-      const success = markAllNotificationsAsRead(ctx.user.id);
-      return { success };
+      const monthKey = monthKeyFromDate(new Date());
+      const [userExpenses, budgets, settings, sharedGroups] = await Promise.all([
+        listExpenses(ctx.user.id),
+        listBudgets(ctx.user.id, monthKey),
+        getAlertSettings(ctx.user.id),
+        listSharedGroups(ctx.user.id),
+      ]);
+      const monthExpenses = userExpenses.filter(e => e.transactionDate.toISOString().slice(0, 7) === monthKey);
+      const { anomalies } = analyzeFinancialHealth({
+        expenses: monthExpenses,
+        budgets: budgets.map(b => ({ category: b.category, amountCents: b.limitCents })),
+        recurringExpenses: [],
+        ...monthProgress(monthKey),
+      });
+      const groups = await Promise.all(sharedGroups.map(async group => {
+        const [members, settlements] = await Promise.all([
+          listSharedMembers(ctx.user.id, group.id),
+          listSharedSettlements(group.id),
+        ]);
+        return { group, members: members ?? [], settlements };
+      }));
+      return buildNotifications({
+        monthKey,
+        monthExpenses,
+        budgets,
+        warningThresholdPercent: settings?.budgetWarningThresholdPercent ?? 80,
+        anomalies,
+        groups,
+      });
     }),
   }),
 });

@@ -52,7 +52,7 @@ const menuItems = [
   { icon: ReceiptText, label: "Transactions", path: "/transactions" },
   { icon: WalletCards, label: "Budgets", path: "/budgets" },
   { icon: Repeat2, label: "Recurring", path: "/recurring" },
-  { icon: Sparkles, label: "AI Copilot", path: "/copilot", isAi: true },
+  { icon: Sparkles, label: "Copilot", path: "/copilot" },
   { icon: BarChart3, label: "Insights", path: "/insights" },
   { icon: Users, label: "Shared Groups", path: "/shared" },
 ];
@@ -190,8 +190,8 @@ export default function DashboardLayout({
               <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-violet-500/10 text-violet-600 border border-violet-500/20 shadow-xs dark:bg-violet-500/20 dark:text-violet-300 transition-transform group-hover:scale-110">
                 <ScanLine className="h-5 w-5" />
               </div>
-              <p className="text-xs font-bold text-foreground">AI OCR & Security</p>
-              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Smart receipt scanning, multi-currency & Bcrypt encryption.</p>
+              <p className="text-xs font-bold text-foreground">Receipt Scanning & Security</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Receipt scanning, multi-currency & bcrypt password hashing.</p>
             </div>
           </div>
         </div>
@@ -322,11 +322,6 @@ function DashboardLayoutContent({
                         className={`!size-[22px] shrink-0 transition-colors ${isActive ? "text-primary stroke-[2.2]" : "text-muted-foreground stroke-[1.8]"}`}
                       />
                       <span className="text-[14px] flex-1 text-left">{item.label}</span>
-                      {item.isAi && !isCollapsed && (
-                        <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 px-1.5 py-0.5 rounded-full border border-emerald-500/20 shadow-xs">
-                          AI
-                        </span>
-                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 );

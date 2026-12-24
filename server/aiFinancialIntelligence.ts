@@ -197,7 +197,7 @@ export function analyzeFinancialHealth(params: {
   if (totalSpendCents === 0 && totalBudgetCents === 0) {
     grade = "A";
     title = "Fresh Financial Workspace";
-    summary = "No transactions recorded for this period yet. Your score and autonomous alerts will calibrate as transactions are logged.";
+    summary = "No transactions recorded for this period yet. Your score and alerts will update as transactions are logged.";
   } else if (finalScore >= 90) {
     grade = "A+";
     title = "Exceptional Financial Discipline";
@@ -375,12 +375,25 @@ Respond in concise, professional markdown with specific metrics, numbers in LKR,
     // Graceful fallback if no LLM key configured or offline
   }
 
-  // Synthesized Financial Intelligence with Intent & Mathematical Reasoning
-  const totalSpendLkr = (structuredContext?.totalSpendCents ?? 14555000) / 100;
-  const savingsLkr = (structuredContext?.savingsCents ?? 50000000) / 100;
-  const budgetLkr = (structuredContext?.totalBudgetCents ?? 83500000) / 100;
+  // Rule-based answer: match the question to an intent, then fill in the user's own numbers
+  const totalSpendLkr = (structuredContext?.totalSpendCents ?? 0) / 100;
+  const savingsLkr = (structuredContext?.savingsCents ?? 0) / 100;
+  const budgetLkr = (structuredContext?.totalBudgetCents ?? 0) / 100;
   const expenses = structuredContext?.expenses ?? [];
   const budgets = structuredContext?.budgets ?? [];
+
+  if (totalSpendLkr <= 0) {
+    return "### 📝 Not enough data yet\nNo expenses are recorded for this month. Add your transactions, and your current savings in the savings goal panel, then ask again.";
+  }
+
+  const categoryTotals = new Map<string, number>();
+  for (const exp of expenses) {
+    categoryTotals.set(exp.category, (categoryTotals.get(exp.category) ?? 0) + exp.amountCents / 100);
+  }
+  const [topCategory, secondCategory] = Array.from(categoryTotals, ([category, amount]) => ({ category, amount }))
+    .sort((a, b) => b.amount - a.amount);
+  const describeCategory = (item: { category: string; amount: number }) =>
+    `**${item.category}** at **LKR ${item.amount.toLocaleString()}** (${Math.round((item.amount / totalSpendLkr) * 100)}% of this month's spending)`;
 
   const lowerPrompt = prompt.toLowerCase();
 
@@ -422,7 +435,7 @@ Respond in concise, professional markdown with specific metrics, numbers in LKR,
   // ROUTE 1: Savings Strategy & Capital Accumulation
   if (isSavingsQuery) {
     const targetSavingsLkr = extractedAmount ?? 50000;
-    const monthlyBurn = totalSpendLkr > 0 ? totalSpendLkr : 246450;
+    const monthlyBurn = totalSpendLkr;
     const runwayGainPerMonth = (targetSavingsLkr / Math.max(1, monthlyBurn)).toFixed(2);
 
     return `### 💰 Savings Strategy: Target LKR ${targetSavingsLkr.toLocaleString()}/month
@@ -436,11 +449,12 @@ Based on your current monthly spend of **LKR ${monthlyBurn.toLocaleString()}** a
 
   // ROUTE 2: Expense Optimization & Cost-Cutting Blueprint
   if (isCostCuttingQuery) {
-    return `### ✂️ Expense Optimization & Cost-Cutting Blueprint
-Analyzing your highest spending commitments across 24 ledger transactions (Total: **LKR ${totalSpendLkr.toLocaleString()}**):
-1. **Primary Opportunity (Housing: LKR 90,000)**: As your largest fixed cost (37% of outlays), look into shared utility splits or roommate allocations to lower net burden.
-2. **Variable Outlays (Food & Dining: LKR 60,600)**: Capping dining-out to weekends only can immediately free up approx **LKR 18,000 - 22,000/month** in liquid cash flow.
-3. **Actionable Step**: Set strict 80% warning guardrails on your variable category budgets in the Monthly Budgets tab.`;
+    return `### ✂️ Where You Could Cut Back
+You have spent **LKR ${totalSpendLkr.toLocaleString()}** across ${expenses.length} transactions this month:
+${topCategory ? `1. **Largest category**: ${describeCategory(topCategory)}. A 10% cut would free up **LKR ${Math.round(topCategory.amount * 0.1).toLocaleString()}**.` : ""}
+${secondCategory ? `2. **Second largest**: ${describeCategory(secondCategory)}.` : ""}
+
+Set a budget for these categories in the Monthly Budgets tab to get a warning before you overspend.`;
   }
 
   // ROUTE 3: Runway & Buffer Extension ("runway", "months", "increase runway", "buffer")
@@ -450,8 +464,8 @@ Analyzing your highest spending commitments across 24 ledger transactions (Total
     if (targetMatch) {
       targetMonths = parseInt(targetMatch[1], 10);
     }
-    const currentRunway = totalSpendLkr > 0 ? Number((savingsLkr / totalSpendLkr).toFixed(1)) : 2.0;
-    const neededBuffer = Math.round(targetMonths * (totalSpendLkr > 0 ? totalSpendLkr : 246450));
+    const currentRunway = Number((savingsLkr / totalSpendLkr).toFixed(1));
+    const neededBuffer = Math.round(targetMonths * totalSpendLkr);
     const shortfall = Math.max(0, neededBuffer - savingsLkr);
 
     return `### 🛡️ Copilot Runway Strategy: Target ${targetMonths} Months
@@ -460,40 +474,27 @@ Based on your current monthly spend of **LKR ${totalSpendLkr.toLocaleString()}**
 2. **Target Capital Needed**: To maintain a **${targetMonths}-month runway**, you need a reserve of **LKR ${neededBuffer.toLocaleString()}** (Shortfall: **LKR ${shortfall.toLocaleString()}**).
 3. **Actionable Roadmap**:
    - Save **LKR ${Math.round(shortfall / 6).toLocaleString()}/month** over the next 6 months.
-   - Trim discretionary dining & shopping by 15% (saving ~LKR 12,000/mo) to accelerate your milestone.`;
+   - Trim discretionary dining and shopping to get there sooner.`;
   }
 
   // ROUTE 4: Spending Spikes / Categories / "Where did my money go"
   if (isSpikeOrCategoryQuery) {
-    // Calculate category breakdown
-    const categoryTotals: Record<string, number> = {};
-    for (const exp of expenses) {
-      categoryTotals[exp.category] = (categoryTotals[exp.category] ?? 0) + exp.amountCents;
-    }
-    const sortedCategories = Object.entries(categoryTotals)
-      .map(([cat, cents]) => ({ category: cat, amount: cents / 100 }))
-      .sort((a, b) => b.amount - a.amount);
+    return `### 📊 Spending Breakdown
+Across your ${expenses.length} transactions this month (Total: **LKR ${totalSpendLkr.toLocaleString()}**):
+${topCategory ? `1. **Highest**: ${describeCategory(topCategory)}.` : ""}
+${secondCategory ? `2. **Second highest**: ${describeCategory(secondCategory)}.` : ""}
 
-    const topCategory = sortedCategories[0] ?? { category: "Housing", amount: 90000 };
-    const secondCategory = sortedCategories[1] ?? { category: "Food & Dining", amount: 60600 };
-
-    return `### 📊 Spending Velocity & Spike Breakdown
-Across your ${expenses.length || 24} ledger transactions this month (Total: **LKR ${totalSpendLkr.toLocaleString()}**):
-1. **Highest Spending Category**: **${topCategory.category}** at **LKR ${topCategory.amount.toLocaleString()}** (${totalSpendLkr > 0 ? Math.round((topCategory.amount / totalSpendLkr) * 100) : 37}% of total spend).
-2. **Second Largest**: **${secondCategory.category}** at **LKR ${secondCategory.amount.toLocaleString()}**.
-3. **Actionable Recommendations**:
-   - Guard against velocity spikes by keeping variable daily spend under **LKR 2,500/day**.
-   - Review upcoming recurring commitments to preserve liquidity before month-end.`;
+Review your upcoming recurring payments before month-end.`;
   }
 
   // ROUTE 5: Total Spend / Burn Rate / General Overview
   if (isTotalSpendQuery) {
-    const currentRunway = totalSpendLkr > 0 ? (savingsLkr / totalSpendLkr).toFixed(1) : "2.0";
+    const currentRunway = (savingsLkr / totalSpendLkr).toFixed(1);
     return `### 📈 Ledgerly Financial Health Summary
 Based on your active financial workspace:
-1. **Current Spend**: **LKR ${totalSpendLkr.toLocaleString()}** across **${expenses.length || 24} transactions** (Monthly Budget: **LKR ${budgetLkr.toLocaleString()}** across ${budgets.length || 8} categories).
+1. **Current Spend**: **LKR ${totalSpendLkr.toLocaleString()}** across **${expenses.length} transactions** (Monthly Budget: **LKR ${budgetLkr.toLocaleString()}** across ${budgets.length} categories).
 2. **Liquidity Buffer**: **LKR ${savingsLkr.toLocaleString()}** allocated in savings (**${currentRunway} months** living runway).
-3. **Prescriptive Advice**: Your cash flow adherence is healthy. To optimize your score further, keep discretionary categories under 30% of total monthly outlays.`;
+3. **Prescriptive Advice**: ${budgetLkr <= 0 ? "Set monthly budgets to track how you are doing." : totalSpendLkr > budgetLkr ? "You are over your total monthly budget, so pause non-essential purchases." : "You are within your total monthly budget."} Keep discretionary categories under 30% of total monthly outlays.`;
   }
 
   // ROUTE 6: Affordability / Purchase Simulation ("Can I afford...", "buy", "trip", "cost", "purchase")
@@ -501,24 +502,24 @@ Based on your active financial workspace:
     const amountToSimulate = extractedAmount ?? 40000;
     const outlayPct = savingsLkr > 0 ? (amountToSimulate / savingsLkr) * 100 : 0;
     const remainingSavings = Math.max(0, savingsLkr - amountToSimulate);
-    const currentRunway = totalSpendLkr > 0 ? (savingsLkr / totalSpendLkr).toFixed(1) : "2.0";
-    const newRunway = totalSpendLkr > 0 ? (remainingSavings / totalSpendLkr).toFixed(1) : "1.9";
-    const isSafe = outlayPct <= 20;
+    const currentRunway = (savingsLkr / totalSpendLkr).toFixed(1);
+    const newRunway = (remainingSavings / totalSpendLkr).toFixed(1);
+    const isSafe = savingsLkr > 0 && outlayPct <= 20;
 
     return `### ${isSafe ? "💡 Safe to Proceed" : "⚠️ Liquidity Caution"}: Affordability Analysis for LKR ${amountToSimulate.toLocaleString()}
 Based on your live ledger balance (Total Monthly Spend: **LKR ${totalSpendLkr.toLocaleString()}**, Savings Reserve: **LKR ${savingsLkr.toLocaleString()}**):
 1. **Capital Impact**: This outlay represents **${outlayPct.toFixed(1)}%** of your liquid reserves, leaving **LKR ${remainingSavings.toLocaleString()}** buffer.
 2. **Runway Transition**: Your runway shifts from **${currentRunway} months** to **${newRunway} months**.
-3. **Copilot Verdict**: ${isSafe ? "Yes, you can comfortably afford this outlay. Your reserve buffer remains well within healthy thresholds." : "Proceed with caution. This outlay exceeds 20% of your reserve buffer; consider spreading payments or cutting discretionary outlays."}`;
+3. **Copilot Verdict**: ${isSafe ? "Yes, you can comfortably afford this outlay. Your reserve buffer remains well within healthy thresholds." : savingsLkr > 0 ? "Proceed with caution. This outlay exceeds 20% of your reserve buffer; consider spreading payments or cutting discretionary outlays." : "You have no savings recorded, so this would come straight out of your income. Add your current savings for a better answer."}`;
   }
 
   // DEFAULT ROUTE: Natural Language Executive Financial Health Advisory
-  const currentRunway = totalSpendLkr > 0 ? (savingsLkr / totalSpendLkr).toFixed(1) : "2.0";
+  const currentRunway = (savingsLkr / totalSpendLkr).toFixed(1);
   return `### 💡 Copilot Financial Advisory
 Analyzing your current financial ledger:
-1. **Current Monthly Outlays**: **LKR ${totalSpendLkr.toLocaleString()}** across **${expenses.length || 24} transactions** with **${budgets.length || 8} active category limits**.
+1. **Current Monthly Outlays**: **LKR ${totalSpendLkr.toLocaleString()}** across **${expenses.length} transactions** with **${budgets.length} active category limits**.
 2. **Liquidity Reserves**: **LKR ${savingsLkr.toLocaleString()}** in liquid savings (**${currentRunway} months** of living runway).
 3. **Prescriptive Recommendations**:
-   - Keep variable daily spending under **LKR 2,500/day** to maintain healthy end-of-month cash surplus.
+   - Review your largest category first: ${topCategory ? topCategory.category : "none recorded"}.
    - Review your recurring commitments to ensure fixed subscriptions remain below 25% of total outlays.`;
 }

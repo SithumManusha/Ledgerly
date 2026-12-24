@@ -26,97 +26,125 @@ function createMockContext(userId = 801): TrpcContext {
   };
 }
 
-describe("Track 1: Autonomous AI Financial Intelligence Engine", () => {
-  it("calculates financial health score, velocity anomalies, and budget breach forecasts", async () => {
+const now = new Date();
+const today = now.toISOString().slice(0, 10);
+const monthKey = today.slice(0, 7);
+
+type Caller = ReturnType<typeof appRouter.createCaller>;
+
+function addExpense(caller: Caller, amount: number, category: "Shopping" | "Housing" | "Transport") {
+  return caller.expenses.create({ amountCents: amount * 100, transactionDate: today, description: `${category} test`, category });
+}
+
+describe("Financial health, simulator and Copilot", () => {
+  it("scores savings from the amount saved, not the savings goal", async () => {
     const caller = appRouter.createCaller(createMockContext(801));
-    const result = await caller.intelligence.getHealthAndForecasts({ monthKey: "2026-09" });
+    await addExpense(caller, 10_000, "Housing");
+    await caller.savingsGoal.upsert({ targetCents: 1_000_000_000, currentCents: 0, targetDate: "2027-12-31" });
 
-    expect(result).toBeDefined();
-    expect(result.score).toBeGreaterThanOrEqual(10);
-    expect(result.score).toBeLessThanOrEqual(100);
-    expect(["A+", "A", "B", "C", "D"]).toContain(result.grade);
-    expect(result.breakdown).toHaveProperty("budgetAdherence");
-    expect(result.breakdown).toHaveProperty("savingsRate");
-    expect(result.breakdown).toHaveProperty("burnStability");
-    expect(Array.isArray(result.anomalies)).toBe(true);
-    expect(Array.isArray(result.forecasts)).toBe(true);
-    expect(Array.isArray(result.proactiveTips)).toBe(true);
+    const nothingSaved = await caller.intelligence.getHealthAndForecasts({ monthKey });
+    expect(nothingSaved.metrics.savingsRunwayMonths).toBe(0);
+    expect(nothingSaved.breakdown.savingsRate).toBe(5);
+
+    await caller.savingsGoal.upsert({ targetCents: 1_000_000_000, currentCents: 1_000_000_000, targetDate: "2027-12-31" });
+    const goalReached = await caller.intelligence.getHealthAndForecasts({ monthKey });
+    expect(goalReached.metrics.savingsRunwayMonths).toBeGreaterThan(6);
+    expect(goalReached.breakdown.savingsRate).toBe(35);
+    expect(goalReached.score).toBe(nothingSaved.score + 30);
   });
 
-  it("simulates What-If scenarios with discretionary cuts and major purchases", async () => {
+  it("simulates What-If scenarios from recorded spending and savings", async () => {
     const caller = appRouter.createCaller(createMockContext(802));
-    const simulation = await caller.intelligence.simulateWhatIf({
-      discretionaryCutPct: 20,
-      majorPurchaseCents: 15000000, // 150,000 LKR
-      monthlyIncomeChangeCents: 0,
-      monthKey: "2026-09",
-    });
+    const input = { discretionaryCutPct: 50, majorPurchaseCents: 10_000_000, monthlyIncomeChangeCents: 0, monthKey };
+    expect((await caller.intelligence.simulateWhatIf(input)).hasData).toBe(false);
 
-    expect(simulation).toBeDefined();
-    expect(simulation.simulatedMonthlyBurnCents).toBeLessThanOrEqual(simulation.baselineMonthlyBurnCents);
-    expect(simulation.monthlySavingsDeltaCents).toBeGreaterThan(0);
-    expect(["LOW_RISK", "MODERATE_RISK", "CRITICAL_RUNWAY"]).toContain(simulation.riskLevel);
-    expect(simulation.projectedTimeline.length).toBe(6);
-    expect(typeof simulation.executiveSummary).toBe("string");
+    await addExpense(caller, 100_000, "Housing");
+    await caller.savingsGoal.upsert({ targetCents: 900_000_000, currentCents: 45_000_000, targetDate: "2027-12-31" });
+    const simulation = await caller.intelligence.simulateWhatIf(input);
+
+    // 60% of spending is discretionary, so a 50% cut lowers LKR 100,000 to LKR 70,000.
+    expect(simulation.simulatedMonthlyBurnCents).toBe(7_000_000);
+    expect(simulation.baselineRunwayMonths).toBe(4.5);
+    expect(simulation.simulatedRunwayMonths).toBe(5);
+    expect(simulation.riskLevel).toBe("MODERATE_RISK");
+    expect(simulation.projectedTimeline).toHaveLength(6);
   });
 
-  it("answers natural language financial queries via Copilot", async () => {
+  it("answers Copilot questions with the user's own figures", async () => {
     const caller = appRouter.createCaller(createMockContext(803));
-    const response = await caller.intelligence.askCopilot({
-      prompt: "Can I afford a weekend trip to Ella for 40,000 LKR?",
-    });
+    const prompt = "Can I afford a weekend trip to Ella for 40,000 LKR?";
+    expect((await caller.intelligence.askCopilot({ prompt })).answer).toContain("Not enough data yet");
 
-    expect(response).toBeDefined();
-    expect(typeof response.answer).toBe("string");
-    expect(response.answer.length).toBeGreaterThan(10);
+    await addExpense(caller, 50_000, "Transport");
+    expect((await caller.intelligence.askCopilot({ prompt })).answer).toContain("no savings recorded");
+
+    await caller.savingsGoal.upsert({ targetCents: 900_000_000, currentCents: 40_000_000, targetDate: "2027-12-31" });
+    expect((await caller.intelligence.askCopilot({ prompt })).answer).toContain("**10.0%** of your liquid reserves");
+
+    const { answer } = await caller.intelligence.askCopilot({ prompt: "How can I cut my spending?" });
+    expect(answer).toContain("**Transport** at **LKR 50,000** (100%");
   });
 });
 
-describe("Track 2: Real-Time Notification Bell & Activity Audit Stream", () => {
-  it("lists notifications and unread counts for authenticated user", async () => {
+describe("Notifications and group activity", () => {
+  it("creates budget notifications only from the user's own spending", async () => {
     const caller = appRouter.createCaller(createMockContext(804));
-    const result = await caller.notifications.list();
+    expect(await caller.notifications.list()).toEqual([]);
 
-    expect(result).toBeDefined();
-    expect(Array.isArray(result.notifications)).toBe(true);
-    expect(result.notifications.length).toBeGreaterThan(0);
-    expect(result.unreadCount).toBeGreaterThanOrEqual(0);
+    await caller.budgets.upsert({ monthKey, category: "Shopping", limitCents: 1_000_000 });
+    await addExpense(caller, 8_500, "Shopping");
+    const [warning] = await caller.notifications.list();
+    expect(warning).toMatchObject({ type: "BUDGET_WARNING", title: "Shopping budget at 85%", link: "/budgets" });
+
+    // Reading the list again gives the same id, which is what keeps a notification marked as read.
+    expect((await caller.notifications.list())[0]!.id).toBe(warning!.id);
+
+    await addExpense(caller, 2_000, "Shopping");
+    const overLimit = await caller.notifications.list();
+    expect(overLimit).toHaveLength(1);
+    expect(overLimit[0]!.title).toBe("Shopping budget used up");
+    expect(overLimit[0]!.id).not.toBe(warning!.id);
+
+    expect(await appRouter.createCaller(createMockContext(805)).notifications.list()).toEqual([]);
   });
 
-  it("marks a single notification as read", async () => {
-    const caller = appRouter.createCaller(createMockContext(805));
-    const initial = await caller.notifications.list();
-    const unread = initial.notifications.find(n => !n.isRead);
-    
-    if (unread) {
-      const res = await caller.notifications.markAsRead({ id: unread.id });
-      expect(res.success).toBe(true);
-
-      const after = await caller.notifications.list();
-      const updated = after.notifications.find(n => n.id === unread.id);
-      expect(updated?.isRead).toBe(true);
-    }
-  });
-
-  it("marks all notifications as read in one click", async () => {
-    const caller = appRouter.createCaller(createMockContext(806));
-    const res = await caller.notifications.markAllAsRead();
-    expect(res.success).toBe(true);
-
-    const after = await caller.notifications.list();
-    expect(after.unreadCount).toBe(0);
-    expect(after.notifications.every(n => n.isRead)).toBe(true);
-  });
-
-  it("retrieves financial audit activity stream for shared groups", async () => {
+  it("builds the group timeline and settlement notifications from stored records", async () => {
     const caller = appRouter.createCaller(createMockContext(807));
-    const group = await caller.shared.createGroup({ name: "Audit Test Group", currency: "LKR" });
-    const activities = await caller.shared.getActivityStream({ groupId: group!.id });
+    const group = (await caller.shared.createGroup({ name: "Boarding house", currency: "LKR" }))!;
+    const nimal = (await caller.shared.addMember({ groupId: group.id, displayName: "Nimal" }))!;
+    const kamala = (await caller.shared.addMember({ groupId: group.id, displayName: "Kamala" }))!;
+    await caller.shared.addBill({
+      groupId: group.id,
+      description: "Water bill",
+      category: "Bills & utilities",
+      totalCents: 400_000,
+      allocationMethod: "equal",
+      billDate: today,
+      payerMemberId: nimal.id,
+      shares: [{ memberId: nimal.id, inputValue: 1 }, { memberId: kamala.id, inputValue: 1 }],
+    });
+    const settlement = { groupId: group.id, fromMemberId: kamala.id, toMemberId: nimal.id, amountCents: 200_000 };
+    await caller.shared.upsertSettlement({ ...settlement, status: "paid", evidenceUrl: "javascript:alert(1)" });
 
-    expect(Array.isArray(activities)).toBe(true);
-    expect(activities.length).toBeGreaterThan(0);
-    expect(activities[0]).toHaveProperty("action");
-    expect(activities[0]).toHaveProperty("title");
-    expect(activities[0]).toHaveProperty("timestamp");
+    const activities = await caller.shared.getActivityStream({ groupId: group.id });
+    expect(activities.map(item => item.action).sort()).toEqual([
+      "BILL_RECORDED", "GROUP_CREATED", "MEMBER_ADDED", "MEMBER_ADDED", "SETTLEMENT_UPDATED",
+    ]);
+    expect(activities.find(item => item.action === "BILL_RECORDED")).toMatchObject({
+      actorName: "Sithum Manusha", title: "Water bill", description: "Paid by Nimal, equal split.", amountCents: 400_000,
+    });
+    expect(activities.find(item => item.action === "SETTLEMENT_UPDATED")!.evidenceUrl).toBeUndefined();
+
+    const [paid] = await caller.notifications.list();
+    expect(paid).toMatchObject({
+      type: "SETTLEMENT", title: "Settlement marked as paid", message: "Kamala to Nimal: LKR 2,000 in Boarding house.",
+    });
+    await caller.shared.upsertSettlement({ ...settlement, status: "verified" });
+    const afterVerify = await caller.notifications.list();
+    expect(afterVerify.map(item => item.title)).toEqual(["Settlement verified"]);
+
+    const outsider = appRouter.createCaller(createMockContext(808));
+    await expect(outsider.shared.getActivityStream({ groupId: group.id })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect(await outsider.notifications.list()).toEqual([]);
   });
 });

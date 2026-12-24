@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { History, Receipt, Bot, CreditCard, ShieldCheck, UserPlus, ExternalLink, Activity } from "lucide-react";
+import { History, Receipt, CreditCard, ShieldCheck, UserPlus, ExternalLink } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -24,12 +24,6 @@ function getActionBadge(action: string) {
           <Receipt className="h-3 w-3" /> Bill Recorded
         </Badge>
       );
-    case "AI_SPLIT_APPLIED":
-      return (
-        <Badge variant="secondary" className="bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border-0 flex items-center gap-1 text-[10px]">
-          <Bot className="h-3 w-3" /> AI Split Applied
-        </Badge>
-      );
     case "PAYMENT_EVIDENCE":
       return (
         <Badge variant="secondary" className="bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300 border-0 flex items-center gap-1 text-[10px]">
@@ -42,7 +36,7 @@ function getActionBadge(action: string) {
           <ShieldCheck className="h-3 w-3" /> Debt Settled
         </Badge>
       );
-    case "MEMBER_JOINED":
+    case "MEMBER_ADDED":
       return (
         <Badge variant="secondary" className="bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-0 flex items-center gap-1 text-[10px]">
           <UserPlus className="h-3 w-3" /> Member Joined
@@ -72,7 +66,7 @@ export function GroupAuditTimeline({ groupId }: { groupId: number }) {
     eventSource.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
-        if (payload.type === "ACTIVITY_LOGGED" || payload.type === "BILL_ADDED" || payload.type === "SETTLEMENT_UPDATED") {
+        if (payload.type === "BILL_ADDED" || payload.type === "SETTLEMENT_UPDATED") {
           utils.shared.getActivityStream.invalidate({ groupId });
           utils.shared.settlement.invalidate({ groupId });
           utils.shared.bills.invalidate({ groupId });
@@ -97,23 +91,23 @@ export function GroupAuditTimeline({ groupId }: { groupId: number }) {
             </div>
             <div>
               <CardTitle className="text-base font-semibold text-slate-900 dark:text-white">
-                Live Activity Audit Stream
+                Group Activity
               </CardTitle>
               <CardDescription className="text-xs text-slate-500">
-                Immutable chronological log of all shared bills, AI split allocations, and bank settlement transfers.
+                Members, shared bills and settlements in this group, newest first.
               </CardDescription>
             </div>
           </div>
           <div className="flex items-center gap-1.5 text-[11px] text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-950/60 px-2 py-1 rounded-full">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-ping" />
-            <span>Live Sync Active</span>
+            <span>Auto-refreshing</span>
           </div>
         </div>
       </CardHeader>
 
       <CardContent className="p-6">
         {isLoading ? (
-          <div className="p-6 text-center text-xs text-slate-500">Loading audit trail...</div>
+          <div className="p-6 text-center text-xs text-slate-500">Loading activity...</div>
         ) : activities.length === 0 ? (
           <div className="p-6 text-center text-xs text-slate-400">
             No activity logged for this group yet.
@@ -145,9 +139,9 @@ export function GroupAuditTimeline({ groupId }: { groupId: number }) {
                 </p>
 
                 <div className="flex items-center gap-3 mt-1.5">
-                  {act.amountCents && act.amountCents > 0 && (
+                  {act.amountCents !== undefined && (
                     <span className="text-xs font-semibold text-slate-900 dark:text-emerald-400">
-                      {formatMoney(act.amountCents)}
+                      {formatMoney(act.amountCents, act.currency)}
                     </span>
                   )}
                   {act.evidenceUrl && (
@@ -157,7 +151,7 @@ export function GroupAuditTimeline({ groupId }: { groupId: number }) {
                       rel="noopener noreferrer"
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 hover:text-emerald-700 dark:text-emerald-400 underline"
                     >
-                      <Receipt className="h-3 w-3" /> View Deposit Evidence <ExternalLink className="h-2.5 w-2.5" />
+                      <Receipt className="h-3 w-3" /> View payment evidence <ExternalLink className="h-2.5 w-2.5" />
                     </a>
                   )}
                 </div>

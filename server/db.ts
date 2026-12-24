@@ -711,6 +711,18 @@ export async function listSharedBills(userId: number, groupId: number): Promise<
   }));
 }
 
+/** Most recently recorded bills of a group, without their shares. Check group access before calling. */
+export async function listRecentGroupBills(groupId: number, limit = 50): Promise<SharedBill[]> {
+  const db = await getDb();
+  if (db) {
+    return db.select().from(sharedBills).where(eq(sharedBills.groupId, groupId)).orderBy(desc(sharedBills.createdAt)).limit(limit);
+  }
+  return Array.from(memStore.sharedBills.values())
+    .filter(bill => bill.groupId === groupId)
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .slice(0, limit);
+}
+
 export async function deleteSharedBill(userId: number, groupId: number, billId: number): Promise<boolean> {
   const group = await getSharedGroup(userId, groupId);
   if (!group) return false;

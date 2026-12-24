@@ -58,13 +58,13 @@ export function CopilotIntelligenceCard() {
             </div>
             <div>
               <CardTitle className="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                Autonomous Financial Copilot & Anomaly Alerts
+                Financial Health & Spending Alerts
                 <Badge variant="outline" className="text-[10px] font-semibold uppercase tracking-wider text-emerald-700 bg-emerald-50 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300">
-                  Live Agent
+                  Rule-based
                 </Badge>
               </CardTitle>
               <CardDescription className="text-xs text-slate-500 mt-0.5">
-                Real-time velocity spike detection, budget breach forecasting, and intelligent capital guidance.
+                Your health score, spending alerts and budget forecasts, calculated from your own transactions.
               </CardDescription>
             </div>
           </div>
@@ -155,7 +155,7 @@ export function CopilotIntelligenceCard() {
             ) : (
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             )}
-            <span>Autonomous Intelligence Alerts & Insights</span>
+            <span>Alerts & Insights</span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -168,7 +168,7 @@ export function CopilotIntelligenceCard() {
                 <div className="text-xs">
                   <span className="font-semibold text-amber-900 dark:text-amber-200">Velocity Spike Detected: </span>
                   <span className="text-slate-600 dark:text-slate-400">
-                    {topAnomaly.category} spending is running at {formatMoney(topAnomaly.dailyBurnCents)}/day (+{topAnomaly.pctChangeFromBaseline}% above 30-day baseline). {topAnomaly.anomalyReason ?? "Review recent transactions to maintain liquidity."}
+                    {topAnomaly.category} spending is running at {formatMoney(topAnomaly.dailyBurnCents)}/day (+{topAnomaly.pctChangeFromBaseline}% above budget pace). {topAnomaly.anomalyReason ?? "Review recent transactions to maintain liquidity."}
                   </span>
                 </div>
               </div>
@@ -235,7 +235,7 @@ export function CopilotIntelligenceCard() {
                   <span className="text-slate-600 dark:text-slate-400">
                     {hasBudgets
                       ? "All active category budgets are operating within safe guardrails. No projected limit breaches detected."
-                      : "No category budgets configured for this month yet. Set monthly spending targets in the Budgeting tab to activate predictive breach warnings."}
+                      : "No category budgets configured for this month yet. Set monthly spending targets in the Budgeting tab to turn on budget warnings."}
                   </span>
                 </div>
               </div>
@@ -265,9 +265,9 @@ export function CopilotIntelligenceCard() {
           <div className="flex items-center justify-between text-xs">
             <span className="font-semibold flex items-center gap-1.5 text-emerald-400">
               <Sparkles className="h-3.5 w-3.5" />
-              Ask Ledgerly Intelligence Copilot
+              Ask the Ledgerly Copilot
             </span>
-            <span className="text-[11px] text-slate-400">Powered by financial context</span>
+            <span className="text-[11px] text-slate-400">Based on your ledger data</span>
           </div>
 
           <div className="flex gap-2">

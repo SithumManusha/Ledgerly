@@ -1153,12 +1153,12 @@ function InsightsView({ monthLabel, analytics, isLoading }: { monthLabel: string
             <Sparkles className="h-5 w-5" />
           </div>
           <div>
-            <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Looking for the Dedicated AI Copilot Workspace?</h4>
-            <p className="text-xs text-slate-500 dark:text-slate-400">Explore interactive What-If runway stress-testing sliders, category anomaly alerts, and natural language advice in the dedicated cockpit.</p>
+            <h4 className="text-sm font-semibold text-slate-900 dark:text-white">Want a closer look at your finances?</h4>
+            <p className="text-xs text-slate-500 dark:text-slate-400">Try the What-If runway simulator, check your spending alerts, and ask questions in the Copilot.</p>
           </div>
         </div>
         <Button onClick={() => setLocation("/copilot")} className="rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white shrink-0 text-xs font-semibold h-9 px-4">
-          Open AI Copilot <ChevronRight className="ml-1.5 h-3.5 w-3.5" />
+          Open Copilot <ChevronRight className="ml-1.5 h-3.5 w-3.5" />
         </Button>
       </div>
 
@@ -1170,9 +1170,9 @@ function CopilotView() {
   return (
     <div className="space-y-8">
       <SectionHeading
-        eyebrow="Autonomous Financial Intelligence"
-        title="AI Financial Copilot & Runway Simulator"
-        description="Prescriptive health scoring, spending velocity anomaly flags, predictive runway stress-testing, and context-grounded financial advice."
+        eyebrow="Financial insights"
+        title="Financial Copilot & Runway Simulator"
+        description="A health score, overspending alerts, a what-if runway simulator, and answers based on your own ledger."
       />
       <div className="space-y-8">
         <CopilotIntelligenceCard />

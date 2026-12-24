@@ -1,10 +1,12 @@
-import { useState } from "react";
-import { Bell, CheckCheck, AlertTriangle, AlertCircle, ArrowUpRight, DollarSign, Users, Info } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, CheckCheck, AlertTriangle, AlertCircle, ArrowUpRight, DollarSign, Info } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useLocation } from "wouter";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { loadReadIds, markIdsRead } from "@/lib/notificationReadState";
 
 function formatRelativeTime(dateString: string): string {
   const diffMs = Date.now() - new Date(dateString).getTime();
@@ -25,8 +27,6 @@ function getNotificationIcon(type: string) {
       return <AlertCircle className="h-4 w-4 text-rose-500" />;
     case "SETTLEMENT":
       return <DollarSign className="h-4 w-4 text-emerald-500" />;
-    case "GROUP":
-      return <Users className="h-4 w-4 text-sky-500" />;
     default:
       return <Info className="h-4 w-4 text-slate-500" />;
   }
@@ -36,36 +36,39 @@ export function NotificationBell() {
   const [isOpen, setIsOpen] = useState(false);
   const [, setLocation] = useLocation();
 
-  const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.notifications.list.useQuery(undefined, {
-    refetchInterval: 15000, // Poll every 15s for real-time responsiveness
+  const { user } = useAuth();
+  const userId = user?.id;
+  const [readIds, setReadIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    setReadIds(userId ? loadReadIds(userId) : []);
+  }, [userId]);
+
+  const { data = [], isLoading, refetch } = trpc.notifications.list.useQuery(undefined, {
+    refetchInterval: 60000,
   });
 
-  const markAsRead = trpc.notifications.markAsRead.useMutation({
-    onSuccess: () => {
-      utils.notifications.list.invalidate();
-    },
-  });
+  const notifications = data.map(n => ({ ...n, isRead: readIds.includes(n.id) }));
+  const currentIds = data.map(n => n.id);
+  const unreadCount = notifications.filter(n => !n.isRead).length;
 
-  const markAllAsRead = trpc.notifications.markAllAsRead.useMutation({
-    onSuccess: () => {
-      utils.notifications.list.invalidate();
-    },
-  });
+  const markRead = (ids: string[]) => {
+    if (userId) setReadIds(markIdsRead(userId, ids, currentIds));
+  };
 
-  const notifications = data?.notifications ?? [];
-  const unreadCount = data?.unreadCount ?? 0;
+  const handleOpenChange = (open: boolean) => {
+    setIsOpen(open);
+    if (open) void refetch();
+  };
 
-  const handleNotificationClick = (id: string, link?: string) => {
-    markAsRead.mutate({ id });
-    if (link) {
-      setLocation(link);
-      setIsOpen(false);
-    }
+  const handleNotificationClick = (id: string, link: string) => {
+    markRead([id]);
+    setLocation(link);
+    setIsOpen(false);
   };
 
   return (
-    <Popover open={isOpen} onOpenChange={setIsOpen}>
+    <Popover open={isOpen} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button
           variant="ghost"
@@ -98,8 +101,7 @@ export function NotificationBell() {
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => markAllAsRead.mutate()}
-              disabled={markAllAsRead.isPending}
+              onClick={() => markRead(currentIds)}
               className="h-7 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white flex items-center gap-1"
             >
               <CheckCheck className="h-3.5 w-3.5" />
@@ -115,7 +117,7 @@ export function NotificationBell() {
             <div className="p-8 text-center">
               <Bell className="h-8 w-8 mx-auto mb-2 text-slate-300 dark:text-slate-600" />
               <p className="text-xs font-medium text-slate-600 dark:text-slate-400">All caught up!</p>
-              <p className="text-[11px] text-slate-400 mt-0.5">Zero alerts require attention.</p>
+              <p className="text-[11px] text-slate-400 mt-0.5">Budget and settlement alerts will show up here.</p>
             </div>
           ) : (
             notifications.map((n) => (
@@ -143,11 +145,9 @@ export function NotificationBell() {
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2 leading-relaxed">
                     {n.message}
                   </p>
-                  {n.link && (
-                    <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mt-1 hover:underline">
-                      View details <ArrowUpRight className="h-2.5 w-2.5" />
-                    </span>
-                  )}
+                  <span className="inline-flex items-center gap-0.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 mt-1 hover:underline">
+                    View details <ArrowUpRight className="h-2.5 w-2.5" />
+                  </span>
                 </div>
                 {!n.isRead && (
                   <span className="h-2 w-2 rounded-full bg-emerald-500 shrink-0 mt-1.5" />
