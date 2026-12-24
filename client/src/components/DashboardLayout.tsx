@@ -120,13 +120,13 @@ export default function DashboardLayout({
             Ledgerly Workspace
           </h1>
           <p className="mt-4 max-w-lg text-base leading-relaxed text-muted-foreground">
-            Portfolio-grade expense tracking, multi-currency conversion, predictive analytics, and collaborative bill splitting engineered with React 19 & tRPC.
+            Expense tracking, multi-currency conversion, budget forecasts, and group bill splitting, built with React 19 & tRPC.
           </p>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 max-w-lg">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-2xs backdrop-blur-sm">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span>Bank-Grade Bcrypt</span>
+              <span>Bcrypt Password Hashing</span>
             </div>
             <div className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-card/80 px-3 py-1 text-[11px] font-medium text-muted-foreground shadow-2xs backdrop-blur-sm">
               <Zap className="h-3.5 w-3.5 text-amber-500" />
